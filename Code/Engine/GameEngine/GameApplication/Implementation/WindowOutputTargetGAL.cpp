@@ -118,7 +118,9 @@ void ezWindowOutputTargetGAL::OnRenderEvent(const ezGALDeviceEvent& e)
   if (e.m_Type != ezGALDeviceEvent::AfterBeginFrame)
     return;
 
-  if (!m_bCaptureRequested)
+  // In multi-view editors, only a subset of windows may be acquired this frame.
+  // Reading the previous backbuffer here would race the presentation engine.
+  if (!m_bCaptureRequested || !e.m_pDevice->IsSwapChainInFrame(m_hSwapChain))
     return;
 
   m_bCaptureRequested = false;

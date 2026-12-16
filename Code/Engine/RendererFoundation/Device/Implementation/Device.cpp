@@ -1655,6 +1655,12 @@ void ezGALDevice::EnqueueFrameSwapChain(ezGALSwapChainHandle hSwapChain)
   }
 }
 
+bool ezGALDevice::IsSwapChainInFrame(ezGALSwapChainHandle hSwapChain) const
+{
+  ezGALSwapChain* pSwapChain = nullptr;
+  return m_bBeginFrameCalled && m_SwapChains.TryGetValue(hSwapChain, pSwapChain) && m_FrameSwapChains.Contains(pSwapChain);
+}
+
 void ezGALDevice::BeginFrame(const ezUInt64 uiAppFrame)
 {
   {

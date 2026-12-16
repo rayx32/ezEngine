@@ -177,6 +177,9 @@ public:
   /// \param hSwapChain Swap-chain used in this frame. The device will ensure to acquire an image from the swap-chain during BeginFrame and present it when calling EndFrame.
   void EnqueueFrameSwapChain(ezGALSwapChainHandle hSwapChain);
 
+  /// True between BeginFrame and EndFrame for surfaces participating in this frame.
+  bool IsSwapChainInFrame(ezGALSwapChainHandle hSwapChain) const;
+
   /// Begins rendering of a frame. This needs to be called first before any rendering function can be called.
   /// \param uiAppFrame Frame index for debugging purposes, has no effect on GetCurrentFrame.
   void BeginFrame(const ezUInt64 uiAppFrame = 0);

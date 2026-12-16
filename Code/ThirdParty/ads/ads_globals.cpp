@@ -42,7 +42,7 @@
 #include <QSettings>
 #include <QFile>
 #include <QApplication>
-#include <qpa/qplatformnativeinterface.h>
+#include <QtGui/qguiapplication_platform.h>
 #endif
 
 namespace ads
@@ -69,12 +69,8 @@ xcb_connection_t* x11_connection()
 {
 	if (!qApp)
 		return nullptr;
-	QPlatformNativeInterface *native = qApp->platformNativeInterface();
-	if (!native)
-		return nullptr;
-
-	void *connection = native->nativeResourceForIntegration(QByteArray("connection"));
-	return reinterpret_cast<xcb_connection_t *>(connection);
+	auto *native = qApp->nativeInterface<QNativeInterface::QX11Application>();
+	return native ? native->connection() : nullptr;
 }
 
 

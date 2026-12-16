@@ -48,6 +48,6 @@ if(EZ_CMAKE_COMPILER_MSVC)
 endif()
 
 if(EZ_CMAKE_PLATFORM_LINUX)
-  target_link_libraries(${PROJECT_NAME} PRIVATE xcb Qt6::GuiPrivate)
+  target_link_libraries(${PROJECT_NAME} PRIVATE xcb)
   target_compile_definitions(${PROJECT_NAME} PUBLIC Q_OS_LINUX)
 endif()

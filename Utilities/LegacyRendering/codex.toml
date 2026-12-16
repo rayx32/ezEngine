@@ -1,0 +1,7 @@
+[mcp_servers.ez-editor]
+url = "http://127.0.0.1:7399/mcp"
+tool_timeout_sec = 90
+
+[mcp_servers.ez-engine]
+url = "http://127.0.0.1:7400/mcp"
+tool_timeout_sec = 90

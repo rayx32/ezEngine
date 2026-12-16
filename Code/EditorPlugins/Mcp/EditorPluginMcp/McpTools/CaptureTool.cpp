@@ -9,10 +9,9 @@
 #include <Mcp/McpJsonWriter.h>
 
 #include <QDir>
-#include <QFileInfo>
+#include <QFile>
 #include <QImage>
 #include <QPainter>
-#include <QFile>
 #include <QUuid>
 
 EZ_BEGIN_DYNAMIC_REFLECTED_TYPE(ezMcpCaptureTool, 1, ezRTTIDefaultAllocator<ezMcpCaptureTool>)

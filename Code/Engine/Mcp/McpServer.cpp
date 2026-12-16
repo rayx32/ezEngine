@@ -166,6 +166,14 @@ ezResult ezMcpServer::HandleMessage(const ezVariantDictionary& msg, ezStringBuil
 
     writer.EndObject();
   }
+  else if (sMethod == "resources/list" || sMethod == "resources/templates/list")
+  {
+    // Some clients also enumerate resources on tool-only hosts.
+    writer.BeginObject("result");
+    writer.BeginArray(sMethod == "resources/list" ? "resources" : "resourceTemplates");
+    writer.EndArray();
+    writer.EndObject();
+  }
   else if (sMethod == "tools/list")
   {
     writer.BeginObject("result");

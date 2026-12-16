@@ -29,7 +29,7 @@ Binaries are in `Workspace/<workspace>-output/Bin/WinVs2026Dev64/`.
 - **`-unattended` is required for the editor, and should be passed to games as well.** Otherwise a modal dialog during startup (e.g. "compile the C++ plugin?") hangs it before it serves anything. Tool calls suppress dialogs themselves; startup does not.
 - Launch detached (`start ""` / `Start-Process`); it runs until told to quit.
 - Startup takes seconds - **poll the port**, do not sleep a fixed time.
-- Pick a port other than the default 7391 so a user's own editor keeps working.
+- MCP is opt-in. Pick a free port for each editor and reserve the following port for its engine.
 - Without `-mcpport` the game starts **no** server at all.
 - `-editor-mcpport` and `-mcpport` are separate names on purpose: the editor forwards its whole command
   line to its engine process, which takes `-editor-mcpport` + 1. Read that port from the editor's

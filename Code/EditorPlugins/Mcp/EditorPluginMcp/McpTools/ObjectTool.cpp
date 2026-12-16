@@ -7,6 +7,7 @@
 
 #include <Foundation/IO/OpenDdlWriter.h>
 #include <Foundation/Reflection/ReflectionUtils.h>
+#include <Foundation/Reflection/Implementation/PropertyAttributes.h>
 #include <Foundation/Serialization/DdlSerializer.h>
 #include <Foundation/Utilities/ConversionUtils.h>
 #include <ToolsFoundation/Command/TreeCommands.h>
@@ -872,7 +873,22 @@ void ezMcpObjectTool::Execute(ezStringView sToolName, const ezVariantDictionary&
       const ezVariant* value = nullptr;
       if (!arguments.TryGetValue("value", value))
         return out_result.SetError("Provide a shader property value.");
-      args.Insert("property", ezString(ezMcpJson::GetString(arguments, "property")));
+      const auto name = ezMcpJson::GetString(arguments, "property");
+      const auto* property = doc->GetObjectAccessor()->FindPropertyByName(child, name);
+      if (!property)
+        return out_result.SetError("Unknown shader property. See material_inspect for available properties.");
+
+      if (const auto* range = property->GetAttributeByType<ezClampValueAttribute>())
+      {
+        ezVariant typed;
+        if (ObjectToolCoerceValue(*value, property, typed, error).Failed())
+          return out_result.SetError(error);
+        ezVariant clamped = typed;
+        if (ezReflectionUtils::ClampValue(clamped, range).Failed() || typed != clamped)
+          return out_result.SetError("Value is outside the material property's declared range.");
+      }
+
+      args.Insert("property", ezString(name));
       args.Insert("value", *value);
       return ExecuteModify(args, out_result);
     }

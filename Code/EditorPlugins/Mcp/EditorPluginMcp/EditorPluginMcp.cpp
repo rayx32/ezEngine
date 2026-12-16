@@ -19,15 +19,12 @@
 /// processes reading the same number and fighting over the port; two names mean the engine process can
 /// derive its own from this one without anything being passed explicitly.
 ///
-/// The default is what a client connects to when nothing else was agreed on, so changing it means
-/// changing the documented URL as well (see the 'ez-mcp' skill). Ports below 1024 are excluded
-/// because they need elevation on most systems, and 0 because 'any free port' cannot be put into a
-/// client's URL.
+/// The editor and engine servers both require an explicit launch option.
 static ezCommandLineOptionInt s_opt_McpPort("_Mcp", "-editor-mcpport",
   "The port that the editor's MCP server listens on, on 127.0.0.1.\n"
   "Pass a distinct port per editor to run several at the same time.\n"
   "The engine process that runs the game serves MCP on this port + 1, unless it is given '-mcpport'.",
-  7391, 1024, 0xFFFF);
+  0, 0, 0xFFFF);
 
 static ezMcpServer* s_pServer = nullptr;
 static ezEventSubscriptionID s_TickSubscription = 0;
@@ -146,15 +143,14 @@ static void ToolsProjectEventHandler(const ezToolsProjectEvent& e)
 
   if (e.m_Type == ezToolsProjectEvent::Type::ProjectOpened)
   {
-    if (ezCommandLineUtils::GetGlobalInstance()->GetOptionIndex("-editor-mcpport") < 0)
+    const ezUInt16 uiPort = static_cast<ezUInt16>(s_opt_McpPort.GetOptionValue(ezCommandLineOption::LogMode::FirstTimeIfSpecified));
+    if (uiPort == 0)
       return;
 
     if (s_pServer == nullptr)
     {
       s_pServer = EZ_DEFAULT_NEW(ezMcpServer, "ezEditor");
     }
-
-    const ezUInt16 uiPort = static_cast<ezUInt16>(s_opt_McpPort.GetOptionValue(ezCommandLineOption::LogMode::FirstTimeIfSpecified));
 
     if (s_pServer->Start(uiPort).Succeeded())
     {

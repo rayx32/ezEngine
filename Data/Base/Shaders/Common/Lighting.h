@@ -12,6 +12,9 @@
 #include <Shaders/Common/BRDF.h>
 #include <Shaders/Common/GlobalConstants.h>
 #include <Shaders/Common/LightData.h>
+#if defined(USE_LEGACY_LIGHTING)
+#  include <Shaders/Common/LegacyBRDF.h>
+#endif
 
 // Frame data:
 Texture2D ShadowAtlasTexture;
@@ -650,6 +653,9 @@ AccumulatedLight CalculateLighting(ezMaterialData matData, ezPerClusterData clus
   AccumulatedLight totalLight = InitializeLight(0.0f, 0.0f);
   float3 indirectLightModulation = 1.0f;
 
+#if defined(USE_VERTEX_LIGHTING) && defined(PIXEL_SHADER)
+  totalLight = InitializeLight(matData.vertexDiffuse * matData.diffuseColor, matData.vertexSpecular * matData.specularColor);
+#else
   float noise = InterleavedGradientNoise(screenPosition.xy);
   float2 randomAngle;
   sincos(noise * 2.0f * PI, randomAngle.x, randomAngle.y);
@@ -711,7 +717,11 @@ AccumulatedLight CalculateLighting(ezMaterialData matData, ezPerClusterData clus
 #if 0
         lightColor = lerp(1.0f, debugColor, 0.5f);
 #endif
+#if defined(USE_LEGACY_LIGHTING)
+        AccumulateLight(totalLight, LegacyShading(matData, lightDiffuseVector, lightSpecVector, viewVector), lightColor * (attenuation * shadowTerm), GetSpecularMultiplier(lightData));
+#else
         AccumulateLight(totalLight, DefaultShading(matData, lightDiffuseVector, lightSpecVector, viewVector, roughness), lightColor * (attenuation * shadowTerm), GetSpecularMultiplier(lightData) * specularEnergy);
+#endif
 
 #if defined(USE_MATERIAL_SUBSURFACE_COLOR)
         AccumulateLight(totalLight, SubsurfaceShading(matData, lightDiffuseVector, viewVector), lightColor * (attenuation * subsurfaceShadow));
@@ -727,6 +737,11 @@ AccumulatedLight CalculateLighting(ezMaterialData matData, ezPerClusterData clus
   // normalize brdf
   totalLight.diffuseLight *= (1.0f / PI);
   totalLight.specularLight *= (1.0f / PI);
+#endif
+
+#if defined(USE_VERTEX_LIGHTING) && defined(VERTEX_SHADER)
+  return totalLight;
+#else
 
   float occlusion = matData.occlusion;
 
@@ -738,12 +753,18 @@ AccumulatedLight CalculateLighting(ezMaterialData matData, ezPerClusterData clus
 
   // sky light in ambient cube basis
   float3 skyLight = EvaluateAmbientCube(SkyIrradianceTexture, SkyIrradianceIndex, matData.worldNormal).rgb;
+#if defined(USE_LEGACY_LIGHTING)
+  skyLight *= GetMaterialData(AmbientIntensity);
+#endif
   totalLight.diffuseLight += matData.diffuseColor * indirectLightModulation * skyLight * occlusion;
 
   // indirect specular
   float3 reflection = ComputeReflection(matData, viewVector, clusterData);
   float NdotV = saturate(dot(matData.worldNormal, viewVector));
   float3 specularColor = EnvironmentBRDF(matData.specularColor, matData.roughness, NdotV);
+#if defined(USE_LEGACY_LIGHTING)
+  reflection *= GetMaterialData(ReflectionIntensity);
+#endif
   totalLight.specularLight += specularColor * indirectLightModulation * reflection * occlusion;
 
   // enable once we have proper sky visibility
@@ -753,6 +774,7 @@ AccumulatedLight CalculateLighting(ezMaterialData matData, ezPerClusterData clus
   #endif*/
 
   return totalLight;
+#endif
 }
 
 void ApplyDecals(inout ezMaterialData matData, ezPerClusterData clusterData, uint gameObjectId)

@@ -73,6 +73,9 @@ AccumulatedLight CalculateLightingSimplified(ezMaterialData matData)
 
   // sky light in ambient cube basis
   float3 skyLight = EvaluateAmbientCube(SkyIrradianceTexture, SkyIrradianceIndex, matData.worldNormal).rgb;
+#if defined(USE_LEGACY_LIGHTING)
+  skyLight *= GetMaterialData(AmbientIntensity);
+#endif
   totalLight.diffuseLight += matData.diffuseColor * skyLight * occlusion;
 
   return totalLight;

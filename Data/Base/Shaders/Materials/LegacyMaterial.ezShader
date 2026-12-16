@@ -1,0 +1,186 @@
+[PLATFORMS]
+ALL
+
+[PERMUTATIONS]
+BLEND_MODE
+RENDER_PASS
+SHADING_MODE = SHADING_MODE_LIT
+LEGACY_MODEL
+TWO_SIDED
+FLIP_WINDING
+FORWARD_PASS_WRITE_DEPTH
+MSAA
+CAMERA_MODE
+SHADING_QUALITY
+VERTEX_SKINNING
+
+[MATERIALPARAMETER]
+Permutation LEGACY_MODEL;
+Permutation BLEND_MODE;
+Permutation TWO_SIDED;
+
+Color DiffuseColor @Default(Color(1.0, 1.0, 1.0));
+bool UseDiffuseTexture;
+Texture2D DiffuseTexture;
+float MaskThreshold @Default(0.5) @Clamp(0.0, 1.0);
+bool UseNormalTexture;
+Texture2D NormalTexture;
+float NormalStrength @Default(1.0) @Clamp(0.0, 4.0);
+Color SpecularColor @Default(Color(1.0, 1.0, 1.0));
+float SpecularIntensity @Default(0.35) @Clamp(0.0, 10.0);
+bool UseSpecularTexture;
+Texture2D SpecularTexture;
+float PhongExponent @Default(32.0) @Clamp(1.0, 512.0);
+bool UseGlossTexture;
+Texture2D GlossTexture;
+float DiffuseRoughness @Default(0.6) @Clamp(0.0, 1.0);
+float AmbientIntensity @Default(1.0) @Clamp(0.0, 5.0);
+float ReflectionIntensity @Default(0.2) @Clamp(0.0, 2.0);
+Color EmissiveColor @Default(Color(0.0, 0.0, 0.0));
+float EmissiveIntensity @Default(1.0) @Clamp(0.0, 100.0);
+
+[MATERIALCONFIG]
+#include <Shaders/Materials/MaterialConfig.h>
+
+[RENDERSTATE]
+#include <Shaders/Materials/MaterialState.h>
+
+[MATERIALCONSTANTS]
+COLOR4F(DiffuseColor);
+COLOR4F(SpecularColor);
+COLOR4F(EmissiveColor);
+FLOAT1(MaskThreshold);
+FLOAT1(NormalStrength);
+FLOAT1(SpecularIntensity);
+FLOAT1(PhongExponent);
+FLOAT1(DiffuseRoughness);
+FLOAT1(AmbientIntensity);
+FLOAT1(ReflectionIntensity);
+FLOAT1(EmissiveIntensity);
+BOOL1(UseDiffuseTexture);
+BOOL1(UseNormalTexture);
+BOOL1(UseSpecularTexture);
+BOOL1(UseGlossTexture);
+
+[SHADER]
+#define USE_NORMAL
+#define USE_TANGENT
+#define USE_TEXCOORD0
+#define USE_TWO_SIDED_LIGHTING
+#define USE_LEGACY_LIGHTING
+#if RENDER_PASS == RENDER_PASS_EDITOR
+#  define USE_DEBUG_INTERPOLATOR
+#endif
+
+#if LEGACY_MODEL == LEGACY_MODEL_GOURAUD && SHADING_QUALITY == SHADING_QUALITY_NORMAL && (RENDER_PASS == RENDER_PASS_FORWARD || RENDER_PASS == RENDER_PASS_EDITOR)
+#  define USE_VERTEX_LIGHTING
+#  define CUSTOM_INTERPOLATOR float3 VertexDiffuse : TEXCOORD4; float3 VertexSpecular : TEXCOORD5;
+#endif
+
+Texture2D GlossTexture BIND_GROUP(BG_MATERIAL);
+SamplerState GlossTexture_AutoSampler BIND_GROUP(BG_MATERIAL);
+
+[VERTEXSHADER]
+#if VERTEX_SKINNING
+#  define USE_SKINNING
+#endif
+#include <Shaders/Materials/MaterialVertexShader.h>
+#if defined(USE_VERTEX_LIGHTING)
+#  include <Shaders/Common/Lighting.h>
+#endif
+
+VS_OUT main(VS_IN Input)
+{
+  VS_OUT result = FillVertexData(Input);
+#if defined(USE_VERTEX_LIGHTING)
+  // Clamp off-screen vertices before indexing the clustered light grid.
+  float depth = max(result.Position.w, 0.0001);
+  float2 uv = result.Position.xy / depth * float2(0.5, -0.5) + 0.5;
+  float3 screenPos = float3(clamp(uv * ViewportSize.xy, 0.0, ViewportSize.xy - 0.5), depth);
+  ezMaterialData mat = (ezMaterialData)0;
+  mat.worldPosition = result.WorldPosition;
+  mat.vertexNormal = mat.worldNormal = result.Normal;
+  mat.occlusion = 1.0;
+  mat.diffuseColor = mat.specularColor = 1.0;
+  float gloss = GetMaterialData(UseGlossTexture) ? GlossTexture.SampleLevel(GlossTexture_AutoSampler, result.TexCoord0, 0).r : 1.0;
+  mat.legacyExponent = max(1.0, gloss * GetMaterialData(PhongExponent));
+  mat.roughness = sqrt(2.0 / (mat.legacyExponent + 2.0));
+  AccumulatedLight light = CalculateLighting(mat, GetClusterData(screenPos), screenPos, false);
+  result.VertexDiffuse = light.diffuseLight;
+  result.VertexSpecular = light.specularLight;
+#endif
+  return result;
+}
+
+[PIXELSHADER]
+#define USE_MATERIAL_EMISSIVE
+#define USE_DECALS
+#define USE_FOG
+#define USE_FINALIZE_MATERIAL
+#include <Shaders/Materials/MaterialPixelShader.h>
+
+Texture2D DiffuseTexture BIND_GROUP(BG_MATERIAL);
+SamplerState DiffuseTexture_AutoSampler BIND_GROUP(BG_MATERIAL);
+Texture2D SpecularTexture BIND_GROUP(BG_MATERIAL);
+SamplerState SpecularTexture_AutoSampler BIND_GROUP(BG_MATERIAL);
+Texture2D NormalTexture BIND_GROUP(BG_MATERIAL);
+SamplerState NormalTexture_AutoSampler BIND_GROUP(BG_MATERIAL);
+
+float4 LegacyAlbedo()
+{
+  float4 color = GetMaterialData(DiffuseColor) * GetInstanceData().Color;
+  if (GetMaterialData(UseDiffuseTexture))
+    color *= DiffuseTexture.Sample(DiffuseTexture_AutoSampler, G.Input.TexCoord0);
+  return color;
+}
+
+float3 GetDiffuseColor() { return LegacyAlbedo().rgb; }
+
+float GetOpacity()
+{
+#if BLEND_MODE == BLEND_MODE_MASKED
+  return LegacyAlbedo().a - GetMaterialData(MaskThreshold);
+#else
+  return LegacyAlbedo().a;
+#endif
+}
+
+float3 GetNormal()
+{
+#if LEGACY_MODEL != LEGACY_MODEL_GOURAUD
+  if (GetMaterialData(UseNormalTexture))
+  {
+    float3 n = DecodeNormalTexture(NormalTexture.Sample(NormalTexture_AutoSampler, G.Input.TexCoord0));
+    n.xy *= GetMaterialData(NormalStrength);
+    return TangentToWorldSpace(n);
+  }
+#endif
+  return G.Input.Normal;
+}
+
+float3 GetSpecularColor()
+{
+  float3 spec = GetMaterialData(SpecularColor).rgb * GetMaterialData(SpecularIntensity);
+  if (GetMaterialData(UseSpecularTexture))
+    spec *= SpecularTexture.Sample(SpecularTexture_AutoSampler, G.Input.TexCoord0).rgb;
+  return spec;
+}
+
+float3 GetEmissiveColor() { return GetMaterialData(EmissiveColor).rgb * GetMaterialData(EmissiveIntensity); }
+
+float LegacyExponent()
+{
+  float gloss = GetMaterialData(UseGlossTexture) ? GlossTexture.Sample(GlossTexture_AutoSampler, G.Input.TexCoord0).r : 1.0;
+  return max(1.0, gloss * GetMaterialData(PhongExponent));
+}
+
+float GetRoughness() { return pow(2.0 / (LegacyExponent() + 2.0), 0.25); }
+
+void FinalizeMaterial(inout ezMaterialData mat)
+{
+  mat.legacyExponent = LegacyExponent();
+#if defined(USE_VERTEX_LIGHTING)
+  mat.vertexDiffuse = G.Input.VertexDiffuse;
+  mat.vertexSpecular = G.Input.VertexSpecular;
+#endif
+}

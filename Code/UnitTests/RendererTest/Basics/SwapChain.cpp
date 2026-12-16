@@ -143,7 +143,10 @@ void ezRendererTestSwapChain::ResizeTest(ezUInt32 uiInvocationCount)
 
 ezTestAppRun ezRendererTestSwapChain::BasicRenderLoop(ezInt32 iIdentifier, ezUInt32 uiInvocationCount)
 {
+  EZ_TEST_BOOL(!m_pDevice->IsSwapChainInFrame(m_hSwapChain));
   BeginFrame();
+  EZ_TEST_BOOL(m_pDevice->IsSwapChainInFrame(m_hSwapChain));
+  EZ_TEST_BOOL(!m_pDevice->IsSwapChainInFrame(ezGALSwapChainHandle()));
   BeginCommands("SwapChainTest");
   {
     const ezGALSwapChain* pPrimarySwapChain = m_pDevice->GetSwapChain(m_hSwapChain);
@@ -167,6 +170,7 @@ ezTestAppRun ezRendererTestSwapChain::BasicRenderLoop(ezInt32 iIdentifier, ezUIn
   }
   EndCommands();
   EndFrame();
+  EZ_TEST_BOOL(!m_pDevice->IsSwapChainInFrame(m_hSwapChain));
 
   return m_iFrame < 120 ? ezTestAppRun::Continue : ezTestAppRun::Quit;
 }

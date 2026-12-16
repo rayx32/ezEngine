@@ -318,14 +318,16 @@ ezResult ezEditorTest::CaptureImage(ezQtDocumentWindow* pWindow, const char* szI
 
   pWindow->CreateImageCapture(sImgPath);
 
-  for (int i = 0; i < 10; ++i)
+  // GPU readback needs several editor ticks, especially with validation enabled.
+  const ezTime deadline = ezTime::Now() + ezTime::MakeFromSeconds(15);
+  while (ezTime::Now() < deadline)
   {
     ProcessEvents();
 
     if (ezOSFile::ExistsFile(sImgPath))
       break;
 
-    ezThreadUtils::Sleep(ezTime::MakeFromMilliseconds(100));
+    ezThreadUtils::Sleep(ezTime::MakeFromMilliseconds(10));
   }
 
   if (!ezOSFile::ExistsFile(sImgPath))

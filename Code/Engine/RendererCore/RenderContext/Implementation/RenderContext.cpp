@@ -623,6 +623,13 @@ ezResult ezRenderContext::ApplyContextStates(bool bForce)
 
     ezGALVertexDeclarationHandle hVertexDeclaration;
     const bool bHasVertexDeclarations = m_VertexAttributes.GetCount() > 0;
+    // A missing material can substitute a mesh shader for a procedural draw. Never
+    // build a pipeline without the attributes required by that fallback shader.
+    if (!bHasVertexDeclarations && m_pActiveGALShader && !m_pActiveGALShader->GetVertexInputAttributes().IsEmpty())
+    {
+      m_StateFlags.Add(ezRenderContextFlags::MeshBufferBindingChanged);
+      return EZ_FAILURE;
+    }
     if (bHasVertexDeclarations && BuildVertexDeclaration(m_hActiveGALShader, m_VertexBufferStrides, m_VertexBufferBindingRates, m_VertexAttributes, hVertexDeclaration).Failed())
       return EZ_FAILURE;
 

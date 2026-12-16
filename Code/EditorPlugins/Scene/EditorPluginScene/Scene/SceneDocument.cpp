@@ -2,6 +2,7 @@
 
 #include <EditorFramework/Assets/AssetCurator.h>
 #include <EditorFramework/DocumentWindow/EngineViewWidget.moc.h>
+#include <EditorFramework/DocumentWindow/EngineDocumentWindow.moc.h>
 #include <EditorFramework/Gizmos/SnapProvider.h>
 #include <EditorFramework/IPC/EngineProcessConnection.h>
 #include <EditorFramework/Object/ObjectPropertyPath.h>
@@ -1491,6 +1492,15 @@ ezResult ezSceneDocument::JumpToLevelCamera(ezUInt8 uiSlot, bool bImmediate)
   EZ_ASSERT_DEBUG(uiSlot < 10, "Invalid slot");
 
   auto* pView = ezQtEngineViewWidget::GetInteractionContext().m_pLastHoveredViewWidget;
+
+  // A keyboard or MCP action may have no hovered view, or one in another document.
+  auto* window = qobject_cast<ezQtEngineDocumentWindow*>(ezQtDocumentWindow::FindWindowByDocument(this));
+  if (window && (!pView || pView->GetDocumentWindow() != window))
+  {
+    pView = window->GetFocusedViewWidget();
+    if (!pView && !window->GetViewWidgets().IsEmpty())
+      pView = window->GetViewWidgets()[0];
+  }
 
   if (pView == nullptr)
     return EZ_FAILURE;

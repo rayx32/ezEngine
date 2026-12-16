@@ -6,6 +6,8 @@
 #include <Mcp/McpJsonWriter.h>
 #include <Mcp/McpTranslation.h>
 
+#include <EditorFramework/DocumentWindow/EngineDocumentWindow.moc.h>
+#include <EditorFramework/DocumentWindow/EngineViewWidget.moc.h>
 #include <GuiFoundation/Action/ActionManager.h>
 #include <GuiFoundation/Action/BaseActions.h>
 #include <GuiFoundation/DocumentWindow/DocumentWindow.moc.h>
@@ -227,6 +229,7 @@ void ezMcpActionTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_tools
                         R"("category":{"type":"string","description":"The category the action is registered in. Only needed to disambiguate a name that exists in several categories."},)"
                         R"("document":{"type":"string","description":"Guid or path of an open document to run the action on. Required for actions of scope 'Document' or 'Window', ignored for global ones."},)"
                         R"("value":{"description":"Optional value passed to the action. Most actions ignore it; sliders and toggles use it."},)"
+                        R"("view":{"type":"integer","minimum":0,"description":"Viewport index to maximize for Scene.View.Toggle."},)"
                         R"("force":{"type":"boolean","description":"Execute even when the action reports itself as disabled. Default false. The action may misbehave, since it is being invoked in a state its UI would prevent."}},)"
                         R"("required":["name"]})";
 }
@@ -568,10 +571,18 @@ void ezMcpActionTool::ExecuteAction(const ezVariantDictionary& arguments, ezMcpT
       return;
     }
   }
-
   else if (pDesc->m_Scope == ezActionScope::Window)
   {
     return out_result.SetError("No live window action for this document. Focus the corresponding view first.");
+  }
+
+  if (sName == "Scene.View.Toggle" && arguments.Contains("view"))
+  {
+    auto* window = qobject_cast<ezQtEngineDocumentWindow*>(ezQtDocumentWindow::FindWindowByDocument(pDocument));
+    const auto index = ezMcpJson::GetInt(arguments, "view", -1);
+    if (!window || index < 0 || index >= window->GetViewWidgets().GetCount())
+      return out_result.SetError("Invalid viewport index.");
+    pWindow = window->GetViewWidgets()[index];
   }
 
   const ezVariant* pValue = nullptr;

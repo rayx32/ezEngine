@@ -6,6 +6,8 @@
 #include <Foundation/Time/Time.h>
 #include <Mcp/Tools/McpAppTool.h>
 #include <Texture/Image/Image.h>
+#include <RendererCore/Material/MaterialResource.h>
+#include <Core/World/Declarations.h>
 
 /// The game process' half of the shared app_* tools, plus taking a screenshot.
 ///
@@ -32,6 +34,22 @@ protected:
   virtual void RequestQuit(bool bDiscardChanges) override;
 
 private:
+  void Compare(const ezVariantDictionary& arguments, ezMcpToolResult& out_result);
+  void RestoreMaterials();
+  struct Target
+  {
+    ezComponentHandle m_hMesh;
+    ezMaterialResourceHandle m_hOriginal;
+  };
+  ezWorld* m_pCompareWorld = nullptr;
+  ezDynamicArray<Target> m_Targets;
+  ezDynamicArray<ezMaterialResourceHandle> m_Variants;
+  ezDynamicArray<ezString> m_Paths;
+  ezUInt64 m_uiReadyFrame = 0;
+  ezTime m_CompareDeadline;
+  ezTime m_MeasureStart;
+  ezDynamicArray<double> m_FrameTimes;
+
   void ExecuteScreenshot(const ezVariantDictionary& arguments, ezMcpToolResult& out_result);
 
   /// Starts the capture. Fills out_result and returns EZ_FAILURE if it could not be started.

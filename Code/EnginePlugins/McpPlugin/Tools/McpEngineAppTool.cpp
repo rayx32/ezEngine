@@ -16,6 +16,9 @@
 #include <Foundation/Utilities/Stats.h>
 #include <RendererCore/Shader/ShaderPermutationResource.h>
 #include <RendererFoundation/Device/Device.h>
+#include <GameEngine/GameState/GameState.h>
+#include <RendererCore/Meshes/MeshComponent.h>
+#include <Core/World/World.h>
 #include <Texture/Image/Image.h>
 #include <Texture/Image/ImageUtils.h>
 
@@ -108,6 +111,11 @@ void ezMcpEngineAppTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_to
 {
   SUPER::GetSupportedTools(out_tools);
 
+  auto& compare = out_tools.ExpandAndGetRef();
+  compare.m_sName = "render_compare";
+  compare.m_sDescription = "In play mode, capture slot-zero variations of static meshes using the listed material GUIDs. All must already occur in the game. Restores original assignments. Pause first for animated scenes.";
+  compare.m_sInputSchema = R"({"type":"object","properties":{"materials":{"type":"array","items":{"type":"string"},"minItems":2,"maxItems":8}},"required":["materials"]})";
+
   auto& info = out_tools.ExpandAndGetRef();
   info.m_sName = "renderer_info";
   info.m_sDescription = "Active GAL renderer, adapter, raw Vulkan driver version and device capabilities.";
@@ -138,6 +146,9 @@ void ezMcpEngineAppTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_to
 
 void ezMcpEngineAppTool::Execute(ezStringView sToolName, const ezVariantDictionary& arguments, ezMcpToolResult& out_result)
 {
+  if (sToolName == "render_compare")
+    return Compare(arguments, out_result);
+
   if (sToolName == "renderer_info")
   {
     if (!ezGALDevice::HasDefaultDevice())
@@ -188,6 +199,7 @@ ezMcpEngineAppTool::~ezMcpEngineAppTool()
 
 void ezMcpEngineAppTool::OnDeactivate()
 {
+  RestoreMaterials();
   if (m_FrameSubscription != 0)
   {
     if (ezGameApplicationBase* pApp = ezGameApplicationBase::GetGameApplicationBaseInstance())
@@ -442,5 +454,144 @@ void ezMcpEngineAppTool::FinishScreenshot(ezMcpToolResult& out_result)
   writer.AddVariableString("note", "Read this file to look at the frame.");
   writer.EndObject();
 
+  out_result.m_sText = writer.GetResult();
+}
+
+void ezMcpEngineAppTool::RestoreMaterials()
+{
+  if (!m_pCompareWorld)
+    return;
+
+  auto* game = ezGameState::GetActiveGameState();
+  if (game && game->GetMainWorld() == m_pCompareWorld)
+  {
+    EZ_LOCK(m_pCompareWorld->GetWriteMarker());
+    for (const Target& target : m_Targets)
+    {
+      ezMeshComponent* mesh = nullptr;
+      if (m_pCompareWorld->TryGetComponent(target.m_hMesh, mesh))
+        mesh->SetMaterial(0, target.m_hOriginal);
+    }
+  }
+  m_pCompareWorld = nullptr;
+  m_Targets.Clear();
+  m_Variants.Clear();
+  m_Paths.Clear();
+  m_FrameTimes.Clear();
+  m_uiReadyFrame = 0;
+  m_State = CaptureState::Idle;
+}
+
+void ezMcpEngineAppTool::Compare(const ezVariantDictionary& arguments, ezMcpToolResult& out_result)
+{
+  auto* game = ezGameState::GetActiveGameState();
+  auto* world = game ? game->GetMainWorld() : nullptr;
+  if (!world || (m_pCompareWorld && m_pCompareWorld != world))
+  {
+    RestoreMaterials();
+    return out_result.SetError("Start play mode and keep the same scene open during comparison.");
+  }
+
+  if (!m_pCompareWorld)
+  {
+    ezDynamicArray<ezString> ids;
+    if (!ezMcpJson::GetStringArray(arguments, "materials", ids) || ids.GetCount() < 2 || ids.GetCount() > 8)
+      return out_result.SetError("Pass two to eight material GUIDs.");
+
+    EZ_LOCK(world->GetWriteMarker());
+    auto* manager = world->GetComponentManager<ezMeshComponentManager>();
+    if (!manager)
+      return out_result.SetError("No static meshes in this world.");
+
+    m_Variants.SetCount(ids.GetCount());
+    for (auto it = manager->GetComponents(); it.IsValid(); ++it)
+    {
+      auto material = it->GetMaterial(0);
+      if (!material.IsValid())
+        continue;
+      const auto index = ids.IndexOf(ezString(material.GetResourceID()));
+      if (index == ezInvalidIndex)
+        continue;
+      m_Targets.PushBack({it->GetHandle(), material});
+      m_Variants[index] = material;
+    }
+    if (m_Variants.Contains(ezMaterialResourceHandle()))
+    {
+      m_Targets.Clear();
+      m_Variants.Clear();
+      return out_result.SetError("Each material must be distinct and assigned to slot zero of a static mesh in this world.");
+    }
+    m_pCompareWorld = world;
+    m_CompareDeadline = ezTime::Now() + ezTime::MakeFromSeconds(60);
+  }
+
+  if (ezTime::Now() >= m_CompareDeadline)
+  {
+    RestoreMaterials();
+    return out_result.SetError("Comparison timed out.");
+  }
+
+  if (m_uiReadyFrame == 0)
+  {
+    EZ_LOCK(world->GetWriteMarker());
+    for (const Target& target : m_Targets)
+    {
+      ezMeshComponent* mesh = nullptr;
+      if (world->TryGetComponent(target.m_hMesh, mesh))
+        mesh->SetMaterial(0, m_Variants[m_Paths.GetCount()]);
+    }
+    m_uiReadyFrame = ezMcpEngineHost::GetFrameCount() + 6;
+    m_MeasureStart = ezTime::MakeZero();
+  }
+  if (ezMcpEngineHost::GetFrameCount() < m_uiReadyFrame)
+  {
+    out_result.m_bNotFinished = true;
+    return;
+  }
+
+  // Measure steady-state presentation cadence separately from PNG readback.
+  constexpr ezUInt64 sampleFrames = 30;
+  if (m_MeasureStart.IsZero())
+    m_MeasureStart = ezTime::Now();
+  if (ezMcpEngineHost::GetFrameCount() < m_uiReadyFrame + sampleFrames)
+  {
+    out_result.m_bNotFinished = true;
+    return;
+  }
+  if (m_FrameTimes.GetCount() == m_Paths.GetCount())
+    m_FrameTimes.PushBack((ezTime::Now() - m_MeasureStart).GetMilliseconds() / sampleFrames);
+
+  ezVariantDictionary capture;
+  capture.Insert("windowName", ezString("Game"));
+  capture.Insert("maxWidth", 0);
+  ExecuteScreenshot(capture, out_result);
+  if (out_result.m_bNotFinished)
+    return;
+  if (out_result.m_bIsError)
+    return RestoreMaterials();
+
+  m_Paths.PushBack(m_sCapturePath);
+  m_uiReadyFrame = 0;
+  if (m_Paths.GetCount() < m_Variants.GetCount())
+  {
+    out_result.m_bNotFinished = true;
+    return;
+  }
+
+  ezMcpJsonWriter writer;
+  writer.BeginObject();
+  writer.AddVariableUInt32("meshes", m_Targets.GetCount());
+  writer.BeginArray("captures");
+  for (ezUInt32 i = 0; i < m_Paths.GetCount(); ++i)
+  {
+    writer.BeginObject();
+    writer.AddVariableString("material", m_Variants[i].GetResourceID());
+    writer.AddVariableString("path", m_Paths[i]);
+    writer.AddVariableDouble("meanFrameMs", m_FrameTimes[i]);
+    writer.EndObject();
+  }
+  writer.EndArray();
+  writer.EndObject();
+  RestoreMaterials();
   out_result.m_sText = writer.GetResult();
 }

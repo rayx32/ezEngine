@@ -744,6 +744,16 @@ void ezMcpObjectTool::ExecuteTree(const ezVariantDictionary& arguments, ezMcpToo
 
 void ezMcpObjectTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_tools) const
 {
+  auto& inspect = out_tools.ExpandAndGetRef();
+  inspect.m_sName = "material_inspect";
+  inspect.m_sDescription = "Read shader path, parameters and texture bindings of an open material document.";
+  inspect.m_sInputSchema = R"({"type":"object","properties":{"document":{"type":"string"}},"required":["document"]})";
+
+  auto& update = out_tools.ExpandAndGetRef();
+  update.m_sName = "material_update";
+  update.m_sDescription = "Set one reflected shader property in an undoable transaction. Use material_inspect for names and document_save to persist.";
+  update.m_sInputSchema = R"({"type":"object","properties":{"document":{"type":"string"},"property":{"type":"string"},"value":{}},"required":["document","property","value"]})";
+
   {
     ezMcpToolDesc& desc = out_tools.ExpandAndGetRef();
     desc.m_sName = "object_tree";
@@ -834,6 +844,41 @@ void ezMcpObjectTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_tools
 
 void ezMcpObjectTool::Execute(ezStringView sToolName, const ezVariantDictionary& arguments, ezMcpToolResult& out_result)
 {
+  if (sToolName == "material_inspect" || sToolName == "material_update")
+  {
+    const auto document = ezMcpJson::GetString(arguments, "document");
+    auto* doc = ezMcpDocument::FindForObjects(document, out_result);
+    if (!doc)
+      return;
+
+    ezStringBuilder error;
+    const auto* root = ezMcpDocument::ResolveObject(doc, {}, error);
+    if (!root || root->GetType()->GetTypeName() != "ezMaterialAssetProperties"_ezsv)
+      return out_result.SetError("Expected an open material document.");
+
+    for (const auto* child : root->GetChildren())
+    {
+      if (child->GetParentProperty() != "ShaderProperties")
+        continue;
+
+      ezStringBuilder id;
+      ezConversionUtils::ToString(child->GetGuid(), id);
+      ezVariantDictionary args;
+      args.Insert("document", ezString(document));
+      args.Insert("object", ezString(id));
+      if (sToolName == "material_inspect")
+        return ExecuteReadProperties(args, out_result);
+
+      const ezVariant* value = nullptr;
+      if (!arguments.TryGetValue("value", value))
+        return out_result.SetError("Provide a shader property value.");
+      args.Insert("property", ezString(ezMcpJson::GetString(arguments, "property")));
+      args.Insert("value", *value);
+      return ExecuteModify(args, out_result);
+    }
+    return out_result.SetError("The material has no shader properties.");
+  }
+
   if (sToolName == "object_tree")
     ExecuteTree(arguments, out_result);
   else if (sToolName == "object_properties")

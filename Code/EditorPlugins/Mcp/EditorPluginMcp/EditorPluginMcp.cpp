@@ -146,6 +146,9 @@ static void ToolsProjectEventHandler(const ezToolsProjectEvent& e)
 
   if (e.m_Type == ezToolsProjectEvent::Type::ProjectOpened)
   {
+    if (ezCommandLineUtils::GetGlobalInstance()->GetOptionIndex("-editor-mcpport") < 0)
+      return;
+
     if (s_pServer == nullptr)
     {
       s_pServer = EZ_DEFAULT_NEW(ezMcpServer, "ezEditor");

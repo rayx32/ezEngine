@@ -1767,6 +1767,7 @@ void ezGALDeviceVulkan::FillCapabilitiesPlatform()
 
   {
     m_Capabilities.m_sAdapterName = ezStringUtf8(m_Properties.properties.deviceName).GetData();
+    ezStats::SetStat("Vulkan/DriverVersion", m_Properties.properties.driverVersion);
     m_Capabilities.m_uiDedicatedVRAM = static_cast<ezUInt64>(dedicatedMemory);
     m_Capabilities.m_uiDedicatedSystemRAM = static_cast<ezUInt64>(systemMemory);
     m_Capabilities.m_uiSharedSystemRAM = static_cast<ezUInt64>(0); // TODO

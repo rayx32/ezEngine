@@ -12,6 +12,10 @@
 #include <Foundation/System/Process.h>
 #include <Foundation/Time/Clock.h>
 
+#include <Core/ResourceManager/ResourceManager.h>
+#include <Foundation/Utilities/Stats.h>
+#include <RendererCore/Shader/ShaderPermutationResource.h>
+#include <RendererFoundation/Device/Device.h>
 #include <Texture/Image/Image.h>
 #include <Texture/Image/ImageUtils.h>
 
@@ -104,6 +108,14 @@ void ezMcpEngineAppTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_to
 {
   SUPER::GetSupportedTools(out_tools);
 
+  auto& info = out_tools.ExpandAndGetRef();
+  info.m_sName = "renderer_info";
+  info.m_sDescription = "Active GAL renderer, adapter, raw Vulkan driver version and device capabilities.";
+
+  auto& reload = out_tools.ExpandAndGetRef();
+  reload.m_sName = "shader_reload";
+  reload.m_sDescription = "Request reload of shader permutations. Compilation is asynchronous. Check log_read after rendering for failures.";
+
   {
     ezMcpToolDesc& desc = out_tools.ExpandAndGetRef();
     desc.m_sName = "app_screenshot";
@@ -126,6 +138,36 @@ void ezMcpEngineAppTool::GetSupportedTools(ezDynamicArray<ezMcpToolDesc>& out_to
 
 void ezMcpEngineAppTool::Execute(ezStringView sToolName, const ezVariantDictionary& arguments, ezMcpToolResult& out_result)
 {
+  if (sToolName == "renderer_info")
+  {
+    if (!ezGALDevice::HasDefaultDevice())
+      return out_result.SetError("No graphics device has been initialized.");
+
+    auto* device = ezGALDevice::GetDefaultDevice();
+    const auto& caps = device->GetCapabilities();
+    ezMcpJsonWriter writer;
+    writer.BeginObject();
+    writer.AddVariableString("renderer", device->GetRenderer());
+    writer.AddVariableString("adapter", caps.m_sAdapterName);
+    writer.AddVariableBool("hardware", caps.m_bHardwareAccelerated);
+    writer.AddVariableUInt64("dedicatedVRAM", caps.m_uiDedicatedVRAM);
+    writer.AddVariableBool("wireframe", caps.m_bSupportsWireframe);
+    writer.AddVariableBool("indirectDraw", caps.m_bSupportsIndirectDraw);
+    const auto& driver = ezStats::GetStat("Vulkan/DriverVersion");
+    if (driver.IsValid())
+      writer.AddVariableUInt32("vulkanDriverVersion", driver.ConvertTo<ezUInt32>());
+    writer.EndObject();
+    out_result.m_sText = writer.GetResult();
+    return;
+  }
+
+  if (sToolName == "shader_reload")
+  {
+    const auto count = ezResourceManager::ReloadResourcesOfType<ezShaderPermutationResource>(true);
+    out_result.m_sText.SetFormat("{{\"reloadRequests\":{}}}", count);
+    return;
+  }
+
   if (sToolName == "app_screenshot")
   {
     ExecuteScreenshot(arguments, out_result);

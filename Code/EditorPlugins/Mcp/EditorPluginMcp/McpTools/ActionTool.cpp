@@ -547,6 +547,10 @@ void ezMcpActionTool::ExecuteAction(const ezVariantDictionary& arguments, ezMcpT
   // state that isn't there.
   if (const ezAction* pExisting = GetLiveInstance(*pDesc, pDocument))
   {
+    // View toolbar actions require the actual viewport, not its parent document.
+    if (pDesc->m_Scope == ezActionScope::Window && pExisting->GetContext().m_pWindow)
+      pWindow = pExisting->GetContext().m_pWindow;
+
     if (!IsActionEnabled(pExisting) && !bForce)
     {
       ezMcpJsonWriter writer;
@@ -563,6 +567,11 @@ void ezMcpActionTool::ExecuteAction(const ezVariantDictionary& arguments, ezMcpT
       out_result.m_bIsError = true;
       return;
     }
+  }
+
+  else if (pDesc->m_Scope == ezActionScope::Window)
+  {
+    return out_result.SetError("No live window action for this document. Focus the corresponding view first.");
   }
 
   const ezVariant* pValue = nullptr;

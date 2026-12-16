@@ -164,7 +164,11 @@ void ezMcpEngineAppTool::Execute(ezStringView sToolName, const ezVariantDictiona
   if (sToolName == "shader_reload")
   {
     const auto count = ezResourceManager::ReloadResourcesOfType<ezShaderPermutationResource>(true);
-    out_result.m_sText.SetFormat("{{\"reloadRequests\":{}}}", count);
+    ezMcpJsonWriter writer;
+    writer.BeginObject();
+    writer.AddVariableUInt32("reloadRequests", count);
+    writer.EndObject();
+    out_result.m_sText = writer.GetResult();
     return;
   }
 

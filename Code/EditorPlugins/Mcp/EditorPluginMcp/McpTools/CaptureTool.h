@@ -2,6 +2,8 @@
 
 #include <Mcp/McpTool.h>
 #include <Foundation/Time/Time.h>
+#include <QImage>
+#include <QList>
 
 class ezMcpCaptureTool : public ezMcpToolProvider
 {
@@ -14,4 +16,6 @@ public:
 private:
   ezStringBuilder m_sPending;
   ezTime m_Deadline;
+  QImage m_Editor;
+  QList<QPair<QString, QRect>> m_Views;
 };

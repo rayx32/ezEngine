@@ -11,7 +11,8 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QImage>
-#include <QScreen>
+#include <QPainter>
+#include <QFile>
 #include <QUuid>
 
 EZ_BEGIN_DYNAMIC_REFLECTED_TYPE(ezMcpCaptureTool, 1, ezRTTIDefaultAllocator<ezMcpCaptureTool>)
@@ -37,11 +38,19 @@ void ezMcpCaptureTool::Execute(ezStringView sToolName, const ezVariantDictionary
     if (sToolName == "editor_screenshot")
     {
       auto* window = ezQtContainerWindow::GetContainerWindow();
-      if (!window || !window->isVisible() || window->isMinimized() ||
-          !window->screen()->grabWindow(window->winId()).save(path))
+      if (!window || !window->isVisible() || window->isMinimized())
+        return out_result.SetError("Show the editor window before capturing it.");
+
+      // Wayland compositors may return black for screen grabs. Paint only our
+      // widgets and read back the embedded Vulkan surfaces from the engine.
+      m_Editor = window->grab().toImage();
+      for (auto* view : window->findChildren<ezQtEngineViewWidget*>())
       {
-        out_result.SetError("Cannot capture the editor window. Use a visible X11 window.");
-        return;
+        if (!view->isVisible() || view->window() != window)
+          continue;
+        const QString part = path + QString::number(m_Views.size()) + ".png";
+        m_Views.append({part, QRect(view->mapTo(window, QPoint()), view->size())});
+        view->TakeScreenshot(part.toUtf8().constData());
       }
     }
     else
@@ -64,16 +73,45 @@ void ezMcpCaptureTool::Execute(ezStringView sToolName, const ezVariantDictionary
 
   // The engine writes asynchronously. Wait for a complete PNG before returning its path.
   const QString path = QString::fromUtf8(m_sPending.GetData());
+  if (ezTime::Now() >= m_Deadline)
+  {
+    for (const auto& part : m_Views)
+      QFile::remove(part.first);
+    m_Views.clear();
+    m_Editor = {};
+    m_sPending.Clear();
+    return out_result.SetError("Timed out waiting for the engine to render the viewport.");
+  }
+
+  while (!m_Views.isEmpty())
+  {
+    const auto& part = m_Views.last();
+    const QImage frame(part.first);
+    if (frame.isNull())
+    {
+      out_result.m_bNotFinished = true;
+      return;
+    }
+    QPainter(&m_Editor).drawImage(part.second, frame);
+    QFile::remove(part.first);
+    m_Views.removeLast();
+  }
+
+  if (!m_Editor.isNull())
+  {
+    const bool saved = m_Editor.save(path);
+    m_Editor = {};
+    if (!saved)
+    {
+      m_sPending.Clear();
+      return out_result.SetError("Cannot save the editor capture.");
+    }
+  }
+
   const QImage image(path);
   if (image.isNull())
   {
-    if (ezTime::Now() < m_Deadline)
-      out_result.m_bNotFinished = true;
-    else
-    {
-      m_sPending.Clear();
-      out_result.SetError("Timed out waiting for the engine to render the viewport.");
-    }
+    out_result.m_bNotFinished = true;
     return;
   }
 

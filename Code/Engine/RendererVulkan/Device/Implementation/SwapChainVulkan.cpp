@@ -387,8 +387,17 @@ ezResult ezGALSwapChainVulkan::CreateSwapChainInternal()
     vk::SurfaceCapabilities2KHR surfaceCapabilities2;
     surfaceCapabilities2.pNext = &scalingCapabilities;
 
+    const bool bHaveModeCaps = m_pVulkanDevice->GetVulkanPhysicalDevice().getSurfaceCapabilities2KHR(&surfaceInfo, &surfaceCapabilities2) == vk::Result::eSuccess;
+    if (bHaveModeCaps)
+    {
+      // X11 can require more images for mailbox than the generic surface query reports.
+      const auto& modeCaps = surfaceCapabilities2.surfaceCapabilities;
+      surfaceCapabilities.minImageCount = ezMath::Max(surfaceCapabilities.minImageCount, modeCaps.minImageCount);
+      surfaceCapabilities.maxImageCount = modeCaps.maxImageCount;
+    }
+
     // (0xFFFFFFFF, 0xFFFFFFFF) is a special value for the scaled extents, meaning that the surface size is determined by the swapchain. It is not a usable range.
-    if (m_pVulkanDevice->GetVulkanPhysicalDevice().getSurfaceCapabilities2KHR(&surfaceInfo, &surfaceCapabilities2) == vk::Result::eSuccess &&
+    if (bHaveModeCaps &&
         (scalingCapabilities.supportedPresentScaling & vk::PresentScalingFlagBitsKHR::eStretch) &&
         scalingCapabilities.minScaledImageExtent.width != 0xFFFFFFFF && scalingCapabilities.maxScaledImageExtent.width != 0xFFFFFFFF &&
         scalingCapabilities.maxScaledImageExtent.width >= scalingCapabilities.minScaledImageExtent.width &&

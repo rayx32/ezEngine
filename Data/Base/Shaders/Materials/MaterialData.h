@@ -4,6 +4,13 @@
 
 struct ezMaterialData
 {
+#if defined(USE_LEGACY_LIGHTING)
+  float legacyExponent;
+#  if defined(USE_VERTEX_LIGHTING)
+  float3 vertexDiffuse;
+  float3 vertexSpecular;
+#  endif
+#endif
   float3 worldPosition;
   float3 worldNormal;
   float3 vertexNormal;

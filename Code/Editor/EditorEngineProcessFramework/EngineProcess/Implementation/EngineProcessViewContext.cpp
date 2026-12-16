@@ -130,7 +130,7 @@ void ezEngineProcessViewContext::HandleWindowUpdate(ezWindowHandle hWnd, ezUInt1
 
     // setup render target
     {
-      const ezSizeU32 wndSize = pWindow->GetClientAreaSize();
+      const ezSizeU32 wndSize = ezGALDevice::GetDefaultDevice()->GetSwapChain(pOutput->m_hSwapChain)->GetCurrentSize();
       SetupRenderTarget(pOutput->m_hSwapChain, nullptr, static_cast<ezUInt16>(wndSize.width), static_cast<ezUInt16>(wndSize.height));
     }
 
@@ -157,6 +157,9 @@ void ezEngineProcessViewContext::OnSwapChainChanged(ezGALSwapChainHandle hSwapCh
   if (ezRenderWorld::TryGetView(m_hView, pView))
   {
     pView->SetViewport(ezRectFloat(0.0f, 0.0f, (float)size.width, (float)size.height));
+    // AcquireImage can resize after extraction. The current frame must also use
+    // the new extent when importing the smaller backbuffer into the render graph.
+    pView->UpdateViewData(ezRenderWorld::GetDataIndexForRendering());
     pView->ForceUpdate();
   }
 }

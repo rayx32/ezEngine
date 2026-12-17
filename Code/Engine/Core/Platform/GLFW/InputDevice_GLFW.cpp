@@ -261,7 +261,18 @@ void ezInputDeviceMouseKeyboard_GLFW::ApplyShowMouseCursor(bool bShow, bool bCus
     iMode = bCustomCursorActive ? GLFW_CURSOR_HIDDEN : GLFW_CURSOR_DISABLED;
   }
 
-  glfwSetInputMode(m_pWindow, GLFW_CURSOR, iMode);
+  if (glfwGetInputMode(m_pWindow, GLFW_CURSOR) != iMode)
+  {
+    // Captured and absolute cursor positions use different coordinate systems.
+    m_LastPos = ezVec2d(ezMath::MaxValue<double>());
+    glfwSetInputMode(m_pWindow, GLFW_CURSOR, iMode);
+#  if EZ_ENABLED(EZ_PLATFORM_LINUX)
+    if (glfwRawMouseMotionSupported())
+    {
+      glfwSetInputMode(m_pWindow, GLFW_RAW_MOUSE_MOTION, iMode == GLFW_CURSOR_DISABLED ? GLFW_TRUE : GLFW_FALSE);
+    }
+#  endif
+  }
 }
 
 ezUInt32 ezInputDeviceMouseKeyboard_GLFW::GetHardwareCursorSize() const

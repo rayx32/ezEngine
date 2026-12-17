@@ -276,6 +276,10 @@ ezResult ezGALSwapChainVulkan::InitPlatform(ezGALDevice* pDevice)
 
   // We have created a surface on a window, the window must not be destroyed while the surface is still alive.
   m_WindowDesc.m_pWindow->AddReference();
+  // Failed initialization deletes the swap chain without calling DeInitPlatform.
+  bool bInitialized = false;
+  EZ_SCOPE_EXIT(if (!bInitialized) { DeInitPlatform(pDevice).IgnoreResult(); });
+
   vk::Bool32 surfaceSupported = false;
 
   VK_SUCCEED_OR_RETURN_EZ_FAILURE(m_pVulkanDevice->GetVulkanPhysicalDevice().getSurfaceSupportKHR(m_pVulkanDevice->GetGraphicsQueue().m_uiQueueFamily, m_VulkanSurface, &surfaceSupported));
@@ -283,11 +287,12 @@ ezResult ezGALSwapChainVulkan::InitPlatform(ezGALDevice* pDevice)
   if (!surfaceSupported)
   {
     ezLog::Error("Vulkan device does not support surfaces");
-    m_pVulkanDevice->DeleteLater(m_VulkanSurface);
     return EZ_FAILURE;
   }
 
-  return CreateSwapChainInternal();
+  EZ_SUCCEED_OR_RETURN(CreateSwapChainInternal());
+  bInitialized = true;
+  return EZ_SUCCESS;
 }
 
 ezResult ezGALSwapChainVulkan::CreateSwapChainInternal()

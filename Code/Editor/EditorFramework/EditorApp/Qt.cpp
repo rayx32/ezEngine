@@ -158,6 +158,14 @@ void ezQtEditorApp::InitQt(int iArgc, char** pArgv)
   }
   else
   {
+#if EZ_ENABLED(EZ_PLATFORM_LINUX)
+    // The engine process embeds Vulkan views using XCB window IDs, including under XWayland.
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") && !qEnvironmentVariableIsEmpty("DISPLAY"))
+    {
+      qputenv("QT_QPA_PLATFORM", "xcb");
+    }
+#endif
+
     m_iArgc = iArgc;
     m_pQtApplication = new QApplication(m_iArgc, pArgv);
     m_pQtApplication->setProperty("Shared", QVariant::fromValue((int)1));

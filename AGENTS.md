@@ -22,6 +22,7 @@ ezEngine is an open-source C++ game engine with an editor. It uses CMake and sup
 Task specific instructions live in skill files. Agents that don't load skills automatically should read the matching file before starting such a task:
 
 - [.claude/skills/ez-mcp/SKILL.md](.claude/skills/ez-mcp/SKILL.md) - launch ezEditor or a game with an MCP server and drive it (assets, documents, scene editing, screenshots, input).
+- [.claude/skills/ez-blender/SKILL.md](.claude/skills/ez-blender/SKILL.md) - transfer Blender meshes to ezEditor, update source-linked assets and place collider prefabs.
 - [.claude/skills/ez-ddl/SKILL.md](.claude/skills/ez-ddl/SKILL.md) - read and edit scenes, prefabs and assets as text files with `Utilities/Scripts/ezddl.py`.
 - [.claude/skills/android-build-test/SKILL.md](.claude/skills/android-build-test/SKILL.md) - build, deploy and test on Android devices.
 - [.claude/skills/debug-pretty-printers/SKILL.md](.claude/skills/debug-pretty-printers/SKILL.md) - develop the GDB/LLDB pretty printers and natvis visualizers for ezEngine types.
